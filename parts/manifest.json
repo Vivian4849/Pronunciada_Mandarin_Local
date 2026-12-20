@@ -1,0 +1,105 @@
+{
+ "version": 1,
+ "chunk": 4194304,
+ "generated": "2026-12-19 22:00:22",
+ "files": {
+  "wasm": {
+   "size": 13183058,
+   "md5": "3bb386dd",
+   "parts": [
+    {
+     "name": "wasm-3bb386dd.part00",
+     "size": 4194304
+    },
+    {
+     "name": "wasm-3bb386dd.part01",
+     "size": 4194304
+    },
+    {
+     "name": "wasm-3bb386dd.part02",
+     "size": 4194304
+    },
+    {
+     "name": "wasm-3bb386dd.part03",
+     "size": 600146
+    }
+   ]
+  },
+  "model": {
+   "size": 52323977,
+   "md5": "c93a46fe",
+   "parts": [
+    {
+     "name": "model-c93a46fe.part00",
+     "size": 4194304
+    },
+    {
+     "name": "model-c93a46fe.part01",
+     "size": 4194304
+    },
+    {
+     "name": "model-c93a46fe.part02",
+     "size": 4194304
+    },
+    {
+     "name": "model-c93a46fe.part03",
+     "size": 4194304
+    },
+    {
+     "name": "model-c93a46fe.part04",
+     "size": 4194304
+    },
+    {
+     "name": "model-c93a46fe.part05",
+     "size": 4194304
+    },
+    {
+     "name": "model-c93a46fe.part06",
+     "size": 4194304
+    },
+    {
+     "name": "model-c93a46fe.part07",
+     "size": 4194304
+    },
+    {
+     "name": "model-c93a46fe.part08",
+     "size": 4194304
+    },
+    {
+     "name": "model-c93a46fe.part09",
+     "size": 4194304
+    },
+    {
+     "name": "model-c93a46fe.part10",
+     "size": 4194304
+    },
+    {
+     "name": "model-c93a46fe.part11",
+     "size": 4194304
+    },
+    {
+     "name": "model-c93a46fe.part12",
+     "size": 1992329
+    }
+   ]
+  },
+  "bundle": {
+   "size": 10661056,
+   "md5": "35362dc7",
+   "parts": [
+    {
+     "name": "bundle-35362dc7.part00",
+     "size": 4194304
+    },
+    {
+     "name": "bundle-35362dc7.part01",
+     "size": 4194304
+    },
+    {
+     "name": "bundle-35362dc7.part02",
+     "size": 2272448
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>生成学生练习链接</title>
+<style>
+  :root{--bg:#f5f7fb;--card:#fff;--ink:#1f2937;--sub:#6b7280;--line:#e5e7eb;--brand:#2563eb;--brand-d:#1d4ed8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+  .wrap{max-width:760px;margin:0 auto;padding:28px 18px 60px}
+  h1{font-size:24px;margin:0 0 6px}
+  .lead{color:var(--sub);margin:0 0 22px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+  label{display:block;font-weight:600;margin-bottom:6px}
+  input,textarea,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff;color:var(--ink)}
+  input:focus,textarea:focus,select:focus{outline:2px solid #bfdbfe;border-color:var(--brand)}
+  .hint{color:var(--sub);font-size:13px;margin-top:5px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:560px){.row{grid-template-columns:1fr}}
+  button{border:0;border-radius:8px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer;background:var(--brand);color:#fff}
+  button:hover{background:var(--brand-d)}
+  button.ghost{background:#eef2ff;color:var(--brand-d)}
+  .result{background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:20px;margin-bottom:16px}
+  .result textarea{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:#fff;resize:vertical;min-height:70px}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  .preview{margin-top:14px;padding:10px 12px;background:#fff;border-radius:8px;border:1px solid #dbeafe}
+  .preview b{color:var(--brand-d)}
+  details{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 20px}
+  summary{cursor:pointer;font-weight:600}
+  table{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px}
+  th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:middle}
+  th{color:var(--sub);font-weight:600}
+  td code{word-break:break-all;font-size:12px}
+  .pill{display:inline-block;background:#dcfce7;color:#166534;border-radius:999px;padding:1px 9px;font-size:12px}
+  .warn{color:#b45309;font-size:13px}
+  .ok{color:#166534;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>生成学生练习链接</h1>
+  <p class="lead">填好「组别」和「练习轮次」，下面会自动生成一条网址。发给学生即可——学生打开后页面顶部会显示组别和轮次，评分自动记进表格对应列。</p>
+
+  <div class="card">
+    <label for="sitePick">发给哪里的学生</label>
+    <select id="sitePick">
+      <option value="gh" selected>发给学生（GitHub Pages，线上正式）</option>
+      <option value="local">本机测试（localhost:8000）</option>
+    </select>
+    <div class="hint">发给学生一律用 GitHub Pages 这一条；本机测试只用于自己在电脑上试。</div>
+    <label for="base" style="margin-top:14px">实际网址（可手动改）</label>
+    <input id="base">
+    <div class="hint" id="baseHint">&nbsp;</div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label for="group">组别（可留空）</label>
+        <input id="group" list="groupList" placeholder="例如：甲组">
+        <datalist id="groupList">
+          <option value="甲组"></option><option value="乙组"></option>
+        </datalist>
+        <div class="hint">要对应「语料」文件夹里的 txt 文件名（如 甲组）。留空＝默认语料（我的句子.txt）。</div>
+      </div>
+      <div>
+        <label for="session">练习轮次（可留空）</label>
+        <input id="session" list="sessionList" placeholder="例如：1">
+        <datalist id="sessionList">
+          <option value="1"></option><option value="2"></option><option value="3"></option><option value="4"></option>
+        </datalist>
+        <div class="hint">如：前测填 1，后测填 2。也可以填文字，如「前测」。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="result">
+    <label>给学生的链接</label>
+    <textarea id="url" readonly></textarea>
+    <div class="actions">
+      <button id="copy">复制链接</button>
+      <span id="copied" class="pill" style="display:none">已复制</span>
+    </div>
+    <div class="preview">学生打开后顶部显示：<b id="preview">（未填）</b></div>
+  </div>
+
+  <details>
+    <summary>批量生成（一次生成多组 × 多轮次）</summary>
+    <div style="margin-top:14px">
+      <label for="groupsMany">组别（每行一个，留一行表示默认组）</label>
+      <textarea id="groupsMany" rows="3" placeholder="甲组&#10;乙组">甲组
+乙组</textarea>
+      <label for="sessionsMany" style="margin-top:12px">练习轮次（用逗号分隔）</label>
+      <input id="sessionsMany" value="1,2,3,4">
+      <div class="actions"><button id="genMany" class="ghost">批量生成</button></div>
+      <div id="manyOut"></div>
+    </div>
+  </details>
+
+  <p class="warn" style="margin-top:18px">提示：新增组别要先在「语料」文件夹放对应 txt，并用「更新语料并发布.bat」推送一次，链接才能加载到句子。推送后等 1-2 分钟线上生效；学生若仍看到旧内容，强制刷新一次。</p>
+</div>
+
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var GH_BASE = 'https://vivian4849.github.io/Pronunciada_Mandarin_Local/index.html';
+var LOCAL_BASE = 'http://127.0.0.1:8000/index.html';
+function applySite(){
+  var pick = $('sitePick').value;
+  if(pick === 'gh'){
+    $('base').value = GH_BASE;
+    $('baseHint').innerHTML = '<span class="ok">线上正式地址，发给学生保持默认即可。</span>';
+  } else {
+    $('base').value = LOCAL_BASE;
+    $('baseHint').innerHTML = '<span class="warn">仅本机电脑测试用；手机无法访问 localhost，发学生请切回 GitHub Pages。</span>';
+  }
+  refresh();
+}
+function buildUrl(base, group, session){
+  var u = (base || '').trim();
+  var q = [];
+  if(group) q.push('g=' + encodeURIComponent(group.trim()));
+  if(session) q.push('n=' + encodeURIComponent(session.trim()));
+  if(q.length) u += (u.indexOf('?') >= 0 ? '&' : '?') + q.join('&');
+  return u;
+}
+function previewText(group, session){
+  var bits = [];
+  if(group) bits.push('语料组：' + group);
+  if(session) bits.push(/^\d+$/.test(session) ? ('第' + session + '次练习') : ('轮次：' + session));
+  return bits.length ? bits.join(' · ') + ' · 共 N 句' : '（默认语料，无组别标记）';
+}
+function refresh(){
+  var g = $('group').value, n = $('session').value;
+  $('url').value = buildUrl($('base').value, g, n);
+  $('preview').textContent = previewText(g.trim(), n.trim());
+}
+$('sitePick').addEventListener('change', applySite);
+['base','group','session'].forEach(function(id){
+  $(id).addEventListener('input', refresh);
+  $(id).addEventListener('change', refresh);
+});
+
+$('copy').addEventListener('click', function(){
+  var t = $('url');
+  t.select();
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch(e){}
+  if(!ok && navigator.clipboard){ navigator.clipboard.writeText(t.value); ok = true; }
+  $('copied').style.display = ok ? '' : 'none';
+  setTimeout(function(){ $('copied').style.display='none'; }, 1800);
+});
+
+$('genMany').addEventListener('click', function(){
+  var groups = $('groupsMany').value.split(/\r?\n/).map(function(x){return x.trim();});
+  var sess = $('sessionsMany').value.split(/[,，]/).map(function(x){return x.trim();}).filter(Boolean);
+  if(!groups.length) groups = [''];
+  if(!sess.length) sess = [''];
+  var rows = [];
+  groups.forEach(function(g){
+    sess.forEach(function(n){
+      rows.push('<tr><td>' + (g || '默认组') + '</td><td>' + (n || '—') + '</td><td><code>' +
+        buildUrl($('base').value, g, n).replace(/&/g,'&amp;') + '</code></td><td><button class="ghost" data-u="' +
+        encodeURIComponent(buildUrl($('base').value, g, n)) + '">复制</button></td></tr>');
+    });
+  });
+  $('manyOut').innerHTML = '<table><thead><tr><th>组别</th><th>轮次</th><th>链接</th><th></th></tr></thead><tbody>' + rows.join('') + '</tbody></table>';
+  Array.prototype.forEach.call($('manyOut').querySelectorAll('button'), function(b){
+    b.addEventListener('click', function(){
+      var u = decodeURIComponent(b.getAttribute('data-u'));
+      if(navigator.clipboard) navigator.clipboard.writeText(u);
+      b.textContent = '已复制';
+      setTimeout(function(){ b.textContent='复制'; }, 1500);
+    });
+  });
+});
+applySite();
+</script>
+</body>
+</html>

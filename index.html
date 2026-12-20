@@ -1,0 +1,1204 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<title>中文发音评分 / Chinese Pronunciation Scoring · Pronunciada</title>
+<style>
+  :root { --bg:#fafafa; --card:#fff; --ink:#1a1a1a; --sub:#666; --line:#e5e5e5;
+          --accent:#2563eb; --good:#15803d; --bad:#dc2626; --warn:#b45309; }
+  * { box-sizing:border-box; }
+  body { font:15px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+         color:var(--ink); background:var(--bg); max-width:46rem; margin:1.5rem auto; padding:0 1rem; }
+  h1 { font-size:1.3rem; margin:.6rem 0 .2rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px;
+          padding:1rem 1.2rem; margin:0 0 1rem; }
+  button, select { font:inherit; padding:.5rem .9rem; border-radius:8px; border:1px solid var(--line);
+                   background:var(--card); cursor:pointer; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .row { display:flex; gap:.6rem; flex-wrap:wrap; align-items:center; }
+  select { flex:1; min-width:12rem; }
+  #status { color:var(--sub); min-height:1.4em; margin:.5rem 0; }
+  .meter { height:10px; background:var(--line); border-radius:6px; overflow:hidden; margin:.3rem 0 .8rem; }
+  .meter > i { display:block; height:100%; background:var(--accent); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:.8rem; }
+  .stat { border:1px solid var(--line); border-radius:10px; padding:.7rem .9rem; }
+  .stat .label { color:var(--sub); font-size:.82rem; }
+  .stat .val { font-size:1.25rem; font-weight:600; }
+  table { border-collapse:collapse; width:100%; margin-top:.5rem; font-size:.88rem; table-layout:fixed; }
+  th,td { padding:.35rem .35rem; text-align:left; border-bottom:1px solid var(--line);
+          vertical-align:middle; overflow-wrap:anywhere; word-break:break-word; }
+  th { color:var(--sub); font-weight:500; font-size:.78rem; line-height:1.3; }
+  /* 逐字声调表：字 12% / 应读 34% / 实际 34% / 声调概率 20% */
+  #r-syllables th:nth-child(1), #r-syllables td:nth-child(1) { width:12%; }
+  #r-syllables th:nth-child(1) { padding-left:0; padding-right:0; }
+  #r-syllables th:nth-child(2), #r-syllables td:nth-child(2) { width:34%; }
+  #r-syllables th:nth-child(3), #r-syllables td:nth-child(3) { width:34%; }
+  #r-syllables th:nth-child(4), #r-syllables td:nth-child(4) { width:20%; text-align:right; }
+  #r-syllables td:nth-child(4) { white-space:nowrap; }
+  /* 声母/韵母明细表：字 12% / 类别 24% / IPA 42% / 分数 22% */
+  #r-breakdown th:nth-child(1), #r-breakdown td:nth-child(1) { width:12%; }
+  #r-breakdown th:nth-child(2), #r-breakdown td:nth-child(2) { width:24%; }
+  #r-breakdown th:nth-child(3), #r-breakdown td:nth-child(3) { width:42%; }
+  #r-breakdown th:nth-child(4), #r-breakdown td:nth-child(4) { width:22%; text-align:right; }
+  #r-breakdown td:nth-child(4) { white-space:nowrap; }
+  .bad { color:var(--bad); } .good { color:var(--good); }
+  .tone-pill { display:inline-flex; flex-direction:column; align-items:flex-start; gap:1px;
+               max-width:100%; padding:.2rem .4rem; border-radius:6px; background:var(--line);
+               line-height:1.3; white-space:normal; text-align:left; }
+  .tone-pill .tp-a { font-size:.86rem; font-weight:600; }
+  .tone-pill .tp-b { font-size:.76rem; color:var(--sub); }
+  .tone-pill.bad { color:var(--bad); }
+  .tone-pill.bad .tp-b { color:var(--bad); }
+  .hidden { display:none; }
+  .note { color:var(--sub); font-size:.82rem; }
+  .langbar { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
+  .langbar label { color:var(--sub); font-size:.85rem; }
+  .langbar select { min-width:11rem; padding:.35rem .6rem; font-size:.9rem; }
+  h3 { font-size:1rem; margin:1rem 0 .2rem; }
+  h3:first-child { margin-top:0; }
+  .sentence-big { font-size:1.6rem; font-weight:700; line-height:1.6; margin:.4rem 0; }
+  /* 手机小屏：收窄留白，让 4 列表格一屏放得下，不需要左右滑动 */
+  @media (max-width:480px){
+    body { padding:0 .6rem; margin:.8rem auto; }
+    .card { padding:.85rem .8rem; }
+    .sentence-big { font-size:1.4rem; }
+    table { font-size:.84rem; }
+    th,td { padding:.32rem .28rem; }
+    .tone-pill { padding:.18rem .32rem; }
+    .tone-pill .tp-a { font-size:.82rem; }
+    .tone-pill .tp-b { font-size:.72rem; }
+  }
+</style>
+
+<section id="viewEntry">
+  <h1 data-bi="appTitle">中文发音评分</h1>
+  <div class="card">
+    <div class="row" style="justify-content:space-between;">
+      <label for="langSel" data-bi="uiLang">界面语言</label>
+      <select id="langSel" aria-label="界面语言 / Interface language"></select>
+    </div>
+  </div>
+  <div class="card">
+    <label for="sid" data-bi="uiName" style="display:block;font-weight:600;margin-bottom:.4rem;">姓名</label>
+    <input id="sid" type="text" data-bi-ph="uiNamePh" placeholder="请输入姓名" autocomplete="name" style="width:100%;padding:.6rem .8rem;border:1px solid var(--line);border-radius:8px;font-size:1rem;">
+    <p id="entryMeta" class="note" style="margin:.7rem 0 0;"></p>
+  </div>
+  <div class="card">
+    <p id="status">模型加载中…</p>
+    <div id="bar" class="meter hidden"><i></i></div>
+    <p id="loadTip" class="note" data-bi="uiLoadTip">首次加载约 73MB，请用 WiFi 并保持页面打开。</p>
+    <div class="row" style="margin-top:.8rem;">
+      <button id="btnEnter" class="primary" disabled data-bi="uiStart">开始练习</button>
+    </div>
+  </div>
+</section>
+
+<section id="viewPractice" class="hidden">
+  <div class="row" style="justify-content:space-between;margin-bottom:.8rem;">
+    <span id="practiceMeta" class="note"></span>
+    <button id="btnExitPractice" data-bi="uiExit">退出</button>
+  </div>
+  <div class="card">
+    <div id="sentenceCounter" class="note" style="margin-bottom:.3rem;">—</div>
+    <div id="currentSentence" class="sentence-big">—</div>
+    <div class="row" style="margin-top:1rem;">
+      <button id="record" class="primary" disabled data-bi="btnRecord">开始录音</button>
+      <button id="nextSentence" class="hidden" data-bi="uiNext">下一条</button>
+    </div>
+    <p id="practiceStatus" class="note" style="margin:.7rem 0 0;"></p>
+  </div>
+  <div id="result" class="hidden">
+  <div class="card">
+    <div class="grid">
+      <div class="stat"><div class="label" data-i18n="sentenceScore">句子总分</div><div class="val" id="r-sentence">—</div></div>
+      <div class="stat"><div class="label" data-i18n="toneScore">声调分（平均）</div><div class="val" id="r-tone">—</div></div>
+      <div class="stat"><div class="label" data-i18n="initialScore">声母分（平均）</div><div class="val" id="r-initial">—</div></div>
+      <div class="stat"><div class="label" data-i18n="finalScore">韵母分（平均）</div><div class="val" id="r-final">—</div></div>
+      <div class="stat"><div class="label" data-i18n="fluency">流利度 / 完整度</div><div class="val" id="r-fluency">—</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 data-i18n="lowestWord">最低分词</h3>
+    <div id="r-lowword">—</div>
+    <h3 data-i18n="lowestPhone">最低音素偏差</h3>
+    <div id="r-lowphone">—</div>
+    <h3 data-i18n="lowestInitial">最低声母</h3>
+    <div id="r-lowinitial">—</div>
+    <h3 data-i18n="lowestFinal">最低韵母</h3>
+    <div id="r-lowfinal">—</div>
+  </div>
+
+  <div class="card">
+    <h3 data-i18n="syllableDetail">逐字声调明细</h3>
+    <table id="r-syllables">
+      <thead><tr>
+        <th data-i18n="thChar">字</th><th data-i18n="thExpected">应读</th>
+        <th data-i18n="thHeard">实际</th><th data-i18n="thToneProb">声调概率</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="note" data-i18n="toneNote">声调 1=阴平 2=阳平 3=上声 4=去声 5=轻声。概率越低越可能读错。</p>
+  </div>
+
+  <div class="card">
+    <h3 data-i18n="breakdownTitle">声母 / 韵母逐项明细</h3>
+    <table id="r-breakdown">
+      <thead><tr>
+        <th data-i18n="thChar">字</th><th data-i18n="thType">类别</th>
+        <th data-i18n="thIPA">IPA 音素</th><th data-i18n="thScore">分数</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="note" data-i18n="breakdownNote">声母＝音节开头的辅音；韵母＝音节核心元音（依据 IPA 韵核标记归类，不是按拼音字母拆分）。概率越低越可能读错。</p>
+  </div>
+  </div>
+
+</section>
+
+<section id="viewDone" class="hidden">
+  <div class="card" style="text-align:center;padding:2rem 1.2rem;">
+    <h1 data-bi="uiCongrats">恭喜你完成所有练习！</h1>
+    <div class="row" style="justify-content:center;margin-top:1.2rem;">
+      <button id="btnFinish" class="primary" data-bi="uiEndPractice">结束练习</button>
+      <button id="btnPickMode" data-bi="uiPickOne">选择单句练习</button>
+    </div>
+    <div id="pickBox" class="hidden" style="margin-top:1.2rem;">
+      <select id="pickSentence" style="width:100%;margin-bottom:.6rem;"></select>
+      <button id="btnPickGo" class="primary" data-bi="uiPickGo">练习这句</button>
+    </div>
+  </div>
+</section>
+
+<section id="viewBye" class="hidden">
+  <div class="card" style="text-align:center;padding:2.5rem 1.2rem;">
+    <h1 data-bi="uiGoodbye">练习已结束，请关闭本页面</h1>
+    <div class="row" style="justify-content:center;margin-top:1.2rem;">
+      <button id="btnRestart" data-bi="uiRestart">重新开始</button>
+    </div>
+  </div>
+</section>
+
+<input id="file" type="file" accept="audio/*" class="hidden">
+<select id="sentence" class="hidden" disabled></select>
+<script src="pronunciada.js"></script>
+<script src="sheets-bridge.js"></script>
+<script>
+// ===== 双语字典 =====
+const DICT = {
+  zh: {
+    appTitle:'中文发音评分',
+    subtitle:'Pronunciada WebAssembly 最小演示 · 音频和文本全部留在本机，不上传。',
+    btnRecord:'开始录音', btnStop:'停止录音', btnUpload:'上传音频', btnSample:'用样例音频试评',
+    sentenceScore:'句子总分', toneScore:'声调分（平均）', initialScore:'声母分（平均）',
+    finalScore:'韵母分（平均）', fluency:'流利度 / 完整度',
+    lowestWord:'最低分词', lowestPhone:'最低音素偏差', lowestInitial:'最低声母', lowestFinal:'最低韵母',
+    syllableDetail:'逐字声调明细', thChar:'字', thExpected:'应读', thHeard:'实际', thToneProb:'声调概率',
+    toneNote:'声调 1=阴平 2=阳平 3=上声 4=去声 5=轻声。概率越低越可能读错。',
+    breakdownTitle:'声母 / 韵母逐项明细', thType:'类别', thIPA:'IPA 音素', thScore:'分数',
+    breakdownNote:'声母＝音节开头的辅音；韵母＝音节核心元音（依据 IPA 韵核标记归类，不是按拼音字母拆分）。概率越低越可能读错。',
+    typeInitial:'声母', typeFinal:'韵母', fullDetail:'完整分数明细',
+    phoneLabel:'音素', inWord:'（在「{word}」中）', omitted:'（漏读）',
+    statusLoading:'模型加载中…',
+    statusDownload:'正在下载语音模型（73MB，仅首次）…',
+    statusInit:'正在初始化 WASM 评分器…',
+    statusReady:'就绪。选一句，录音朗读，或先点「样例音频试评」。',
+    statusLoadFail:'加载失败：{err}',
+    statusScoring:'评分中…',
+    statusScored:'{sec} 秒音频，评分耗时 {ms} ms',
+    statusScoredSaved:'{sec} 秒音频，评分耗时 {ms} ms · 已记录到表格 ✓',
+    statusScoreFail:'评分失败：{err}',
+    statusSheetFail:'提交未成功：{err}（请到表格确认是否已写入）',
+    statusScoreErr:'评分异常：{err}',
+    statusRecording:'录音中…再点一次停止。',
+    statusMicFail:'无法使用麦克风：{err}（需 https 或 localhost）',
+    statusReading:'读取音频 {name}…',
+    statusReadingSample:'读取样例音频…',
+    tone:{1:'阴平',2:'阳平',3:'上声',4:'去声',5:'轻声'}
+  },
+  it: {
+    appTitle:'Valutazione della pronuncia cinese',
+    subtitle:'Demo minimale Pronunciada (WebAssembly) · Audio e testo restano sul dispositivo, nessun caricamento.',
+    btnRecord:'Avvia registrazione', btnStop:'Ferma registrazione', btnUpload:'Carica audio', btnSample:'Prova con audio di esempio',
+    sentenceScore:'Punteggio della frase', toneScore:'Punteggio dei toni (media)', initialScore:'Consonanti iniziali (media)',
+    finalScore:'Vocali finali (media)', fluency:'Fluidità / Completezza',
+    lowestWord:'Parola con punteggio più basso', lowestPhone:'Fonetema con maggiore deviazione',
+    lowestInitial:'Consonante iniziale più debole', lowestFinal:'Vocale finale più debole',
+    syllableDetail:'Dettaglio dei toni per carattere', thChar:'Carattere', thExpected:'Atteso', thHeard:'Rilevato', thToneProb:'Prob. tono',
+    toneNote:'Toni: 1=piano 2=salente 3=discendente-salente 4=discendente 5=neutro. Una probabilità bassa indica un possibile errore.',
+    breakdownTitle:'Dettaglio consonanti / vocali', thType:'Tipo', thIPA:'Fonetema IPA', thScore:'Punteggio',
+    breakdownNote:'Consonante iniziale = consonante all’inizio della sillaba; vocale finale = vocale nucleare (classificata dai fonemi IPA, non dalle lettere del pinyin). Probabilità bassa = possibile errore.',
+    typeInitial:'Iniziale', typeFinal:'Finale', fullDetail:'Tutti i punteggi (dettaglio)',
+    phoneLabel:'Fonetema', inWord:' (in «{word}»)', omitted:' (omessa)',
+    statusLoading:'Caricamento del modello…',
+    statusDownload:'Download del modello vocale (73 MB, solo la prima volta)…',
+    statusInit:'Inizializzazione del valutatore WASM…',
+    statusReady:'Pronto. Scegli una frase, registra la lettura oppure prova con l’audio di esempio.',
+    statusLoadFail:'Errore di caricamento: {err}',
+    statusScoring:'Valutazione in corso…',
+    statusScored:'{sec} s di audio, valutazione in {ms} ms',
+    statusScoredSaved:'{sec} s di audio, valutazione in {ms} ms · salvato nel foglio ✓',
+    statusScoreFail:'Valutazione fallita: {err}',
+    statusSheetFail:'Invio non riuscito: {err} (controlla il foglio)',
+    statusScoreErr:'Errore durante la valutazione: {err}',
+    statusRecording:'Registrazione… clicca di nuovo per fermare.',
+    statusMicFail:'Impossibile usare il microfono: {err} (servono https o localhost)',
+    statusReading:'Lettura audio {name}…',
+    statusReadingSample:'Lettura dell’audio di esempio…',
+    tone:{1:'piano',2:'salente',3:'disc.-sal.',4:'discendente',5:'neutro'}
+  },
+  en: {
+    appTitle:'Chinese Pronunciation Scoring',
+    subtitle:'Pronunciada WebAssembly minimal demo · Audio and text stay on this device, nothing is uploaded.',
+    btnRecord:'Start recording', btnStop:'Stop recording', btnUpload:'Upload audio', btnSample:'Try sample audio',
+    sentenceScore:'Overall sentence score', toneScore:'Tone score (avg.)', initialScore:'Initials score (avg.)',
+    finalScore:'Finals score (avg.)', fluency:'Fluency / Completeness',
+    lowestWord:'Lowest-scoring word', lowestPhone:'Largest phone deviation',
+    lowestInitial:'Weakest initial', lowestFinal:'Weakest final',
+    syllableDetail:'Tone detail per character', thChar:'Char', thExpected:'Expected', thHeard:'Heard', thToneProb:'Tone prob.',
+    toneNote:'Tones: 1=level 2=rising 3=dip-rise 4=falling 5=neutral. Lower probability suggests a possible error.',
+    breakdownTitle:'Initials / finals detail', thType:'Type', thIPA:'IPA phone', thScore:'Score',
+    breakdownNote:'Initial = onset consonant of a syllable; final = vowel nucleus (classified by IPA nucleus markers, not pinyin letters). Lower probability suggests a possible error.',
+    typeInitial:'Initial', typeFinal:'Final', fullDetail:'Full score details',
+    phoneLabel:'Phone', inWord:' (in "{word}")', omitted:' (omitted)',
+    statusLoading:'Loading model…',
+    statusDownload:'Downloading speech model (73MB, first time only)…',
+    statusInit:'Initializing WASM scorer…',
+    statusReady:'Ready. Pick a sentence and record yourself, or try the sample audio.',
+    statusLoadFail:'Loading failed: {err}',
+    statusScoring:'Scoring…',
+    statusScored:'{sec}s audio, scored in {ms} ms',
+    statusScoredSaved:'{sec}s audio, scored in {ms} ms · saved to sheet ✓',
+    statusScoreFail:'Scoring failed: {err}',
+    statusSheetFail:'Not saved: {err} (check the sheet to confirm)',
+    statusScoreErr:'Scoring error: {err}',
+    statusRecording:'Recording… click again to stop.',
+    statusMicFail:'Microphone unavailable: {err} (requires https or localhost)',
+    statusReading:'Reading audio {name}…',
+    statusReadingSample:'Reading sample audio…',
+    tone:{1:'level',2:'rising',3:'dip-rise',4:'falling',5:'neutral'}
+  },
+  de: {
+    appTitle:'Chinesische Aussprachebewertung',
+    subtitle:'Pronunciada WebAssembly Minimal-Demo · Audio und Text bleiben auf diesem Gerät, nichts wird hochgeladen.',
+    btnRecord:'Aufnahme starten',
+    btnStop:'Aufnahme stoppen',
+    btnUpload:'Audio hochladen',
+    btnSample:'Beispielaudio testen',
+    sentenceScore:'Gesamtpunktzahl',
+    toneScore:'Tonpunktzahl (Ø)',
+    initialScore:'Anlautpunktzahl (Ø)',
+    finalScore:'Auslautpunktzahl (Ø)',
+    fluency:'Flüssigkeit / Vollständigkeit',
+    lowestWord:'Wort mit niedrigster Punktzahl',
+    lowestPhone:'Größte Phonen-Abweichung',
+    lowestInitial:'Schwächster Anlaut',
+    lowestFinal:'Schwächster Auslaut',
+    syllableDetail:'Tondetails pro Zeichen',
+    thChar:'Zeichen',
+    thExpected:'Erwartet',
+    thHeard:'Gehört',
+    thToneProb:'Ton-Wahrsch.',
+    toneNote:'Töne: 1=hoch eben 2=steigend 3=fallend-steigend 4=fallend 5=neutral. Niedrigere Wahrscheinlichkeit deutet auf einen Fehler hin.',
+    breakdownTitle:'Anlaute / Auslaute im Detail',
+    thType:'Typ',
+    thIPA:'IPA-Phon',
+    thScore:'Punktzahl',
+    breakdownNote:'Anlaut = Konsonant am Silbenanfang; Auslaut = Vowelkern (nach IPA-Kernmarkern klassifiziert, nicht nach Pinyin-Buchstaben). Niedrigere Wahrscheinlichkeit deutet auf einen Fehler hin.',
+    typeInitial:'Anlaut',
+    typeFinal:'Auslaut',
+    fullDetail:'Alle Punktzahlen (Details)',
+    phoneLabel:'Phon',
+    inWord:' (in „{word}“)',
+    omitted:' (ausgelassen)',
+    statusLoading:'Modell wird geladen…',
+    statusDownload:'Sprachmodell wird heruntergeladen (73 MB, nur beim ersten Mal)…',
+    statusInit:'WASM-Bewerter wird initialisiert…',
+    statusReady:'Bereit. Wählen Sie einen Satz und sprechen Sie ihn, oder testen Sie das Beispielaudio.',
+    statusLoadFail:'Laden fehlgeschlagen: {err}',
+    statusScoring:'Bewertung läuft…',
+    statusScored:'{sec}s Audio, bewertet in {ms} ms',
+    statusScoreFail:'Bewertung fehlgeschlagen: {err}',
+    statusScoreErr:'Bewertungsfehler: {err}',
+    statusRecording:'Aufnahme läuft… erneut klicken zum Stoppen.',
+    statusMicFail:'Mikrofon nicht verfügbar: {err} (https oder localhost erforderlich)',
+    statusReading:'Audio wird gelesen: {name}…',
+    statusReadingSample:'Beispielaudio wird gelesen…',
+    tone:{1:'hoch eben', 2:'steigend', 3:'fallend-steigend', 4:'fallend', 5:'neutral'}
+  },
+  ru: {
+    appTitle:'Оценка китайского произношения',
+    subtitle:'Демо Pronunciada (WebAssembly) · Аудио и текст остаются на устройстве, ничего не загружается.',
+    btnRecord:'Начать запись',
+    btnStop:'Остановить запись',
+    btnUpload:'Загрузить аудио',
+    btnSample:'Пробный пример',
+    sentenceScore:'Общая оценка',
+    toneScore:'Оценка тонов (ср.)',
+    initialScore:'Инициали (ср.)',
+    finalScore:'Финали (ср.)',
+    fluency:'Беглость / Полнота',
+    lowestWord:'Слово с низшей оценкой',
+    lowestPhone:'Наибольшее расхождение фонемы',
+    lowestInitial:'Слабейший инициаль',
+    lowestFinal:'Слабейший финаль',
+    syllableDetail:'Тоны по иероглифам',
+    thChar:'Иероглиф',
+    thExpected:'Ожидалось',
+    thHeard:'Распознано',
+    thToneProb:'Вероятн. тона',
+    toneNote:'Тоны: 1=ровный 2=восходящий 3=нисходяще-восходящий 4=нисходящий 5=нейтральный. Низкая вероятность указывает на ошибку.',
+    breakdownTitle:'Инициали / финали подробно',
+    thType:'Тип',
+    thIPA:'Фонема МФА',
+    thScore:'Оценка',
+    breakdownNote:'Инициаль = согласный в начале слога; финаль = ядро гласного (классификация по МФА, не по буквам пиньиня). Низкая вероятность указывает на ошибку.',
+    typeInitial:'Инициаль',
+    typeFinal:'Финаль',
+    fullDetail:'Все оценки (подробно)',
+    phoneLabel:'Фонема',
+    inWord:' (в «{word}»)',
+    omitted:' (пропущено)',
+    statusLoading:'Загрузка модели…',
+    statusDownload:'Загрузка языковой модели (73 МБ, только в первый раз)…',
+    statusInit:'Инициализация движка WASM…',
+    statusReady:'Готово. Выберите предложение и прочитайте его или попробуйте пример.',
+    statusLoadFail:'Ошибка загрузки: {err}',
+    statusScoring:'Оценка…',
+    statusScored:'{sec} с аудио, оценка за {ms} мс',
+    statusScoreFail:'Оценка не удалась: {err}',
+    statusScoreErr:'Ошибка оценки: {err}',
+    statusRecording:'Идёт запись… нажмите ещё раз для остановки.',
+    statusMicFail:'Микрофон недоступен: {err} (нужен https или localhost)',
+    statusReading:'Чтение аудио {name}…',
+    statusReadingSample:'Чтение примера аудио…',
+    tone:{1:'ровный', 2:'восходящий', 3:'нисх.-восх.', 4:'нисходящий', 5:'нейтральный'}
+  },
+  ja: {
+    appTitle:'中国語発音評価',
+    subtitle:'Pronunciada WebAssembly ミニデモ · 音声とテキストは端末内にのみ保存され、アップロードされません。',
+    btnRecord:'録音開始',
+    btnStop:'録音停止',
+    btnUpload:'音声をアップロード',
+    btnSample:'サンプル音声で試す',
+    sentenceScore:'文全体のスコア',
+    toneScore:'声調スコア（平均）',
+    initialScore:'声母スコア（平均）',
+    finalScore:'韻母スコア（平均）',
+    fluency:'流暢さ / 完全性',
+    lowestWord:'最も低い語',
+    lowestPhone:'最も大きい音素のズレ',
+    lowestInitial:'最も弱い声母',
+    lowestFinal:'最も弱い韻母',
+    syllableDetail:'字ごとの声調詳細',
+    thChar:'字',
+    thExpected:'期待',
+    thHeard:'認識',
+    thToneProb:'声調確率',
+    toneNote:'声調: 1=陰平 2=陽平 3=上声 4=去声 5=軽声。確率が低いほど間違えやすいです。',
+    breakdownTitle:'声母 / 韻母の詳細',
+    thType:'種類',
+    thIPA:'IPA音素',
+    thScore:'スコア',
+    breakdownNote:'声母 = 音節頭の子音、韻母 = 母音の核（IPAの核マーカーによる分類で、ピンインの文字ごとの分割ではありません）。確率が低いほど間違えやすいです。',
+    typeInitial:'声母',
+    typeFinal:'韻母',
+    fullDetail:'全スコア詳細',
+    phoneLabel:'音素',
+    inWord:'（{word} 内）',
+    omitted:'（脱落）',
+    statusLoading:'モデルを読み込み中…',
+    statusDownload:'音声モデルをダウンロード中（73MB、初回のみ）…',
+    statusInit:'WASM評価器を初期化中…',
+    statusReady:'準備完了。文を選んで朗読するか、サンプル音声をお試しください。',
+    statusLoadFail:'読み込み失敗: {err}',
+    statusScoring:'評価中…',
+    statusScored:'{sec}秒の音声、評価に{ms}ms',
+    statusScoreFail:'評価失敗: {err}',
+    statusScoreErr:'評価エラー: {err}',
+    statusRecording:'録音中…もう一度クリックで停止。',
+    statusMicFail:'マイクを使用できません: {err}（https または localhost が必要）',
+    statusReading:'音声を読み込み中: {name}…',
+    statusReadingSample:'サンプル音声を読み込み中…',
+    tone:{1:'陰平', 2:'陽平', 3:'上声', 4:'去声', 5:'軽声'}
+  },
+  ko: {
+    appTitle:'중국어 발음 평가',
+    subtitle:'Pronunciada WebAssembly 미니 데모 · 오디오와 텍스트는 이 기기에만 머물며 업로드되지 않습니다.',
+    btnRecord:'녹음 시작',
+    btnStop:'녹음 정지',
+    btnUpload:'오디오 업로드',
+    btnSample:'샘플 오디오로 시도',
+    sentenceScore:'문장 총점',
+    toneScore:'성조 점수 (평균)',
+    initialScore:'성모 점수 (평균)',
+    finalScore:'운모 점수 (평균)',
+    fluency:'유창성 / 완전성',
+    lowestWord:'가장 낮은 점수 단어',
+    lowestPhone:'가장 큰 음소 편차',
+    lowestInitial:'가장 약한 성모',
+    lowestFinal:'가장 약한 운모',
+    syllableDetail:'글자별 성조 상세',
+    thChar:'글자',
+    thExpected:'예상',
+    thHeard:'인식',
+    thToneProb:'성조 확률',
+    toneNote:'성조: 1=음평 2=양평 3=상성 4=거성 5=경성. 확률이 낮을수록 틀릴 가능성이 큽니다.',
+    breakdownTitle:'성모 / 운모 상세',
+    thType:'유형',
+    thIPA:'IPA 음소',
+    thScore:'점수',
+    breakdownNote:'성모 = 음절 첫 자음, 운모 = 모음 핵심 (IPA 핵심 표식에 따른 분류이며 병음 글자 단위 분할이 아닙니다). 확률이 낮을수록 틀릴 가능성이 큽니다.',
+    typeInitial:'성모',
+    typeFinal:'운모',
+    fullDetail:'전체 점수 상세',
+    phoneLabel:'음소',
+    inWord:' («{word}» 중)',
+    omitted:'(누락)',
+    statusLoading:'모델 로딩 중…',
+    statusDownload:'음성 모델 다운로드 중 (73MB, 첫 회만)…',
+    statusInit:'WASM 평가기 초기화 중…',
+    statusReady:'준비 완료. 문장을 선택해 읽거나 샘플 오디오를 사용해 보세요.',
+    statusLoadFail:'로딩 실패: {err}',
+    statusScoring:'평가 중…',
+    statusScored:'{sec}초 오디오, 평가 {ms}ms',
+    statusScoreFail:'평가 실패: {err}',
+    statusScoreErr:'평가 오류: {err}',
+    statusRecording:'녹음 중… 다시 클릭하면 정지.',
+    statusMicFail:'마이크를 사용할 수 없습니다: {err} (https 또는 localhost 필요)',
+    statusReading:'오디오 읽는 중 {name}…',
+    statusReadingSample:'샘플 오디오 읽는 중…',
+    tone:{1:'음평', 2:'양평', 3:'상성', 4:'거성', 5:'경성'}
+  },
+  fr: {
+    appTitle:'Évaluation de la prononciation chinoise',
+    subtitle:'Démo minimale Pronunciada (WebAssembly) · Audio et texte restent sur cet appareil, rien n’est téléversé.',
+    btnRecord:'Démarrer l’enregistrement',
+    btnStop:'Arrêter l’enregistrement',
+    btnUpload:'Téléverser un audio',
+    btnSample:'Essayer l’audio d’exemple',
+    sentenceScore:'Score global de la phrase',
+    toneScore:'Score des tons (moy.)',
+    initialScore:'Consonnes initiales (moy.)',
+    finalScore:'Voyelles finales (moy.)',
+    fluency:'Fluidité / Complétude',
+    lowestWord:'Mot au score le plus bas',
+    lowestPhone:'Écart phonétique le plus grand',
+    lowestInitial:'Consonne initiale la plus faible',
+    lowestFinal:'Voyelle finale la plus faible',
+    syllableDetail:'Détail des tons par caractère',
+    thChar:'Caractère',
+    thExpected:'Attendu',
+    thHeard:'Entendu',
+    thToneProb:'Prob. du ton',
+    toneNote:'Tons : 1=plat 2=montant 3=descendant-montant 4=descendant 5=neutre. Une probabilité faible indique une erreur probable.',
+    breakdownTitle:'Détail initiales / finales',
+    thType:'Type',
+    thIPA:'Phonème IPA',
+    thScore:'Score',
+    breakdownNote:'Initiale = consonne au début de la syllabe ; finale = noyau vocalique (classé par les marqueurs de noyau IPA, pas par les lettres du pinyin). Une probabilité faible indique une erreur probable.',
+    typeInitial:'Initiale',
+    typeFinal:'Finale',
+    fullDetail:'Tous les scores (détail)',
+    phoneLabel:'Phonème',
+    inWord:' (dans «{word}»)',
+    omitted:' (omis)',
+    statusLoading:'Chargement du modèle…',
+    statusDownload:'Téléchargement du modèle vocal (73 Mo, première fois seulement)…',
+    statusInit:'Initialisation du moteur WASM…',
+    statusReady:'Prêt. Choisissez une phrase et lisez-la, ou essayez l’audio d’exemple.',
+    statusLoadFail:'Échec du chargement : {err}',
+    statusScoring:'Évaluation en cours…',
+    statusScored:'{sec} s d’audio, évalué en {ms} ms',
+    statusScoreFail:'Échec de l’évaluation : {err}',
+    statusScoreErr:'Erreur d’évaluation : {err}',
+    statusRecording:'Enregistrement… cliquez à nouveau pour arrêter.',
+    statusMicFail:'Microphone indisponible : {err} (https ou localhost requis)',
+    statusReading:'Lecture de l’audio {name}…',
+    statusReadingSample:'Lecture de l’audio d’exemple…',
+    tone:{1:'plat', 2:'montant', 3:'desc.-mont.', 4:'descendant', 5:'neutre'}
+  },
+  es: {
+    appTitle:'Evaluación de la pronunciación china',
+    subtitle:'Demo mínima de Pronunciada (WebAssembly) · El audio y el texto permanecen en este dispositivo; nada se sube.',
+    btnRecord:'Iniciar grabación',
+    btnStop:'Detener grabación',
+    btnUpload:'Subir audio',
+    btnSample:'Probar con audio de ejemplo',
+    sentenceScore:'Puntuación global de la frase',
+    toneScore:'Puntuación de tonos (prom.)',
+    initialScore:'Consonantes iniciales (prom.)',
+    finalScore:'Vocales finales (prom.)',
+    fluency:'Fluidez / Integridad',
+    lowestWord:'Palabra con menor puntuación',
+    lowestPhone:'Mayor desviación fonética',
+    lowestInitial:'Consonante inicial más débil',
+    lowestFinal:'Vocal final más débil',
+    syllableDetail:'Detalle de tonos por carácter',
+    thChar:'Carácter',
+    thExpected:'Esperado',
+    thHeard:'Oído',
+    thToneProb:'Prob. del tono',
+    toneNote:'Tonos: 1=llano 2=ascendente 3=descendente-ascendente 4=descendente 5=neutro. Una probabilidad baja indica un posible error.',
+    breakdownTitle:'Detalle de iniciales / finales',
+    thType:'Tipo',
+    thIPA:'Fonema IPA',
+    thScore:'Puntuación',
+    breakdownNote:'Inicial = consonante al inicio de la sílaba; final = núcleo vocálico (clasificado por marcadores de núcleo IPA, no por letras del pinyin). Una probabilidad baja indica un posible error.',
+    typeInitial:'Inicial',
+    typeFinal:'Final',
+    fullDetail:'Todas las puntuaciones (detalle)',
+    phoneLabel:'Fonema',
+    inWord:' (en «{word}»)',
+    omitted:' (omitido)',
+    statusLoading:'Cargando el modelo…',
+    statusDownload:'Descargando el modelo de voz (73 MB, solo la primera vez)…',
+    statusInit:'Inicializando el evaluador WASM…',
+    statusReady:'Listo. Elige una frase y léela, o prueba con el audio de ejemplo.',
+    statusLoadFail:'Error de carga: {err}',
+    statusScoring:'Evaluando…',
+    statusScored:'{sec} s de audio, evaluado en {ms} ms',
+    statusScoreFail:'Evaluación fallida: {err}',
+    statusScoreErr:'Error de evaluación: {err}',
+    statusRecording:'Grabando… pulsa de nuevo para detener.',
+    statusMicFail:'Micrófono no disponible: {err} (requiere https o localhost)',
+    statusReading:'Leyendo audio {name}…',
+    statusReadingSample:'Leyendo audio de ejemplo…',
+    tone:{1:'llano', 2:'ascendente', 3:'desc.-asc.', 4:'descendente', 5:'neutro'}
+  },
+  th: {
+    appTitle:'การให้คะแนนการออกเสียงภาษาจีน',
+    subtitle:'สาธิต Pronunciada (WebAssembly) · เสียงและข้อความอยู่ในอุปกรณ์นี้เท่านั้น ไม่มีการอัปโหลด',
+    btnRecord:'เริ่มบันทึกเสียง',
+    btnStop:'หยุดบันทึก',
+    btnUpload:'อัปโหลดเสียง',
+    btnSample:'ลองด้วยเสียงตัวอย่าง',
+    sentenceScore:'คะแนนประโยคโดยรวม',
+    toneScore:'คะแนนวรรณยุกต์ (เฉลี่ย)',
+    initialScore:'คะแนนพยัญชนะต้น (เฉลี่ย)',
+    finalScore:'คะแนนสระ (เฉลี่ย)',
+    fluency:'ความลื่นไหล / ความสมบูรณ์',
+    lowestWord:'คำที่ได้คะแนนต่ำสุด',
+    lowestPhone:'หน่วยเสียงที่เบี่ยงเบนมากสุด',
+    lowestInitial:'พยัญชนะต้นที่อ่อนสุด',
+    lowestFinal:'สระที่อ่อนสุด',
+    syllableDetail:'รายละเอียดวรรณยุกต์รายตัวอักษร',
+    thChar:'ตัวอักษร',
+    thExpected:'คาดหวัง',
+    thHeard:'ได้ยิน',
+    thToneProb:'ความน่าจะเป็นวรรณยุกต์',
+    toneNote:'วรรณยุกต์: 1=ระดับสูง 2=ขึ้น 3=ตกแล้วขึ้น 4=ตก 5=เบา ความน่าจะเป็นต่ำหมายถึงอาจอ่านผิด',
+    breakdownTitle:'รายละเอียดพยัญชนะต้น / สระ',
+    thType:'ประเภท',
+    thIPA:'หน่วยเสียง IPA',
+    thScore:'คะแนน',
+    breakdownNote:'พยัญชนะต้น = พยัญชนะต้นพยางค์; สระ = แกนสระ (จัดตามเครื่องหมายแกน IPA ไม่ใช่ตามตัวอักษรพินอิน) ความน่าจะเป็นต่ำหมายถึงอาจอ่านผิด',
+    typeInitial:'พยัญชนะต้น',
+    typeFinal:'สระ',
+    fullDetail:'คะแนนทั้งหมด (รายละเอียด)',
+    phoneLabel:'หน่วยเสียง',
+    inWord:' (ใน «{word}»)',
+    omitted:' (ข้าม)',
+    statusLoading:'กำลังโหลดโมเดล…',
+    statusDownload:'กำลังดาวน์โหลดโมเดลเสียง (73MB เฉพาะครั้งแรก)…',
+    statusInit:'กำลังเริ่มต้นตัวให้คะแนน WASM…',
+    statusReady:'พร้อมแล้ว เลือกประโยคแล้วอ่าน หรือลองด้วยเสียงตัวอย่าง',
+    statusLoadFail:'โหลดไม่สำเร็จ: {err}',
+    statusScoring:'กำลังให้คะแนน…',
+    statusScored:'เสียง {sec} วินาที ให้คะแนนใน {ms} ms',
+    statusScoreFail:'ให้คะแนนไม่สำเร็จ: {err}',
+    statusScoreErr:'ข้อผิดพลาดในการให้คะแนน: {err}',
+    statusRecording:'กำลังบันทึก… กดอีกครั้งเพื่อหยุด',
+    statusMicFail:'ใช้ไมโครโฟนไม่ได้: {err} (ต้องใช้ https หรือ localhost)',
+    statusReading:'กำลังอ่านเสียง {name}…',
+    statusReadingSample:'กำลังอ่านเสียงตัวอย่าง…',
+    tone:{1:'ระดับสูง', 2:'ขึ้น', 3:'ตก-ขึ้น', 4:'ตก', 5:'เบา'}
+  },
+  id: {
+    appTitle:'Penilaian Pelafalan Mandarin',
+    subtitle:'Demo minimal Pronunciada (WebAssembly) · Audio dan teks tetap di perangkat ini, tidak diunggah.',
+    btnRecord:'Mulai rekam',
+    btnStop:'Hentikan rekam',
+    btnUpload:'Unggah audio',
+    btnSample:'Coba audio contoh',
+    sentenceScore:'Skor kalimat keseluruhan',
+    toneScore:'Skor nada (rata-rata)',
+    initialScore:'Konsonan awal (rata-rata)',
+    finalScore:'Vokal akhir (rata-rata)',
+    fluency:'Kelancaran / Kelengkapan',
+    lowestWord:'Kata dengan skor terendah',
+    lowestPhone:'Penyimpangan fonem terbesar',
+    lowestInitial:'Konsonan awal terlemah',
+    lowestFinal:'Vokal akhir terlemah',
+    syllableDetail:'Rincian nada per karakter',
+    thChar:'Karakter',
+    thExpected:'Diharapkan',
+    thHeard:'Terdengar',
+    thToneProb:'Prob. nada',
+    toneNote:'Nada: 1=datar 2=naik 3=turun-naik 4=turun 5=netral. Probabilitas rendah menandakan kemungkinan kesalahan.',
+    breakdownTitle:'Rincian konsonan awal / vokal akhir',
+    thType:'Jenis',
+    thIPA:'Fonem IPA',
+    thScore:'Skor',
+    breakdownNote:'Konsonan awal = konsonan di awal suku kata; vokal akhir = inti vokal (diklasifikasikan dari penanda inti IPA, bukan per huruf pinyin). Probabilitas rendah menandakan kemungkinan kesalahan.',
+    typeInitial:'Konsonan awal',
+    typeFinal:'Vokal akhir',
+    fullDetail:'Semua skor (rincian)',
+    phoneLabel:'Fonem',
+    inWord:' (dalam «{word}»)',
+    omitted:' (terlewat)',
+    statusLoading:'Memuat model…',
+    statusDownload:'Mengunduh model suara (73MB, hanya pertama kali)…',
+    statusInit:'Menyiapkan penilai WASM…',
+    statusReady:'Siap. Pilih kalimat dan bacakan, atau coba audio contoh.',
+    statusLoadFail:'Gagal memuat: {err}',
+    statusScoring:'Menilai…',
+    statusScored:'Audio {sec} detik, dinilai dalam {ms} ms',
+    statusScoreFail:'Penilaian gagal: {err}',
+    statusScoreErr:'Kesalahan penilaian: {err}',
+    statusRecording:'Merekam… klik lagi untuk berhenti.',
+    statusMicFail:'Mikrofon tidak tersedia: {err} (perlu https atau localhost)',
+    statusReading:'Membaca audio {name}…',
+    statusReadingSample:'Membaca audio contoh…',
+    tone:{1:'datar', 2:'naik', 3:'turun-naik', 4:'turun', 5:'netral'}
+  }
+};
+// 中英双语语言包（默认界面）：中文在前、英文在后
+(function(){
+  const zh = DICT.zh, en = DICT.en, out = {};
+  for(const k in zh){
+    if(k === 'tone'){
+      out.tone = {};
+      for(const n in zh.tone) out.tone[n] = zh.tone[n] + ' / ' + (en.tone[n] || zh.tone[n]);
+    } else if(typeof en[k] === 'string' && en[k] !== zh[k]){
+      out[k] = zh[k] + ' / ' + en[k];
+    } else {
+      out[k] = zh[k];
+    }
+  }
+  DICT.zh_en = out;
+})();
+const UI = {
+  zh:{uiName:'姓名',uiNamePh:'请输入姓名',uiNameRequired:'请先输入姓名',uiLang:'界面语言',uiGroup:'语料组',uiSession:'练习轮次',uiStart:'开始练习',uiExit:'退出',uiExitConfirm:'确定要退出练习吗？',uiRerecord:'重新录音',uiNext:'下一条',uiProgress:'第 {i} / 共 {n} 条',uiCongrats:'恭喜你完成所有练习！',uiEndPractice:'结束练习',uiPickOne:'选择单句练习',uiPickSelect:'选择一句',uiPickGo:'练习这句',uiGoodbye:'练习已结束，请关闭本页面',uiRestart:'重新开始',uiReady:'模型已就绪，可以开始练习。',uiLoadTip:'首次加载约 73MB，请用 WiFi 并保持页面打开。',uiDefault:'默认语料'},
+  en:{uiName:'Name',uiNamePh:'Enter your name',uiNameRequired:'Please enter your name first',uiLang:'Interface language',uiGroup:'Group',uiSession:'Session',uiStart:'Start practice',uiExit:'Exit',uiExitConfirm:'Exit practice?',uiRerecord:'Re-record',uiNext:'Next',uiProgress:'{i} of {n}',uiCongrats:'Congratulations! You completed all practice.',uiEndPractice:'End practice',uiPickOne:'Practice one sentence',uiPickSelect:'Choose a sentence',uiPickGo:'Practice this one',uiGoodbye:'Practice finished. You may close this page.',uiRestart:'Start over',uiReady:'Model ready. You can begin.',uiLoadTip:'First load is about 73 MB. Use WiFi and keep this page open.',uiDefault:'Default'},
+  it:{uiName:'Nome',uiNamePh:'Inserisci il tuo nome',uiNameRequired:'Inserisci prima il tuo nome',uiLang:'Lingua',uiGroup:'Gruppo',uiSession:'Sessione',uiStart:'Inizia esercizio',uiExit:'Esci',uiExitConfirm:"Uscire dall'esercizio?",uiRerecord:'Riregistra',uiNext:'Avanti',uiProgress:'{i} di {n}',uiCongrats:'Congratulazioni! Hai completato tutti gli esercizi.',uiEndPractice:'Termina',uiPickOne:'Esercita una frase',uiPickSelect:'Scegli una frase',uiPickGo:'Esercita questa',uiGoodbye:'Esercizio terminato. Puoi chiudere la pagina.',uiRestart:'Ricomincia',uiReady:'Modello pronto. Puoi iniziare.',uiLoadTip:'Primo caricamento circa 73MB. Usa il WiFi e tieni aperta la pagina.',uiDefault:'Predefinito'},
+  de:{uiName:'Name',uiNamePh:'Bitte Namen eingeben',uiNameRequired:'Bitte zuerst Namen eingeben',uiLang:'Sprache',uiGroup:'Gruppe',uiSession:'Durchgang',uiStart:'Übung starten',uiExit:'Beenden',uiExitConfirm:'Übung wirklich beenden?',uiRerecord:'Neu aufnehmen',uiNext:'Weiter',uiProgress:'{i} von {n}',uiCongrats:'Herzlichen Glückwunsch! Alle Übungen abgeschlossen.',uiEndPractice:'Übung beenden',uiPickOne:'Einzelnen Satz üben',uiPickSelect:'Satz auswählen',uiPickGo:'Diesen Satz üben',uiGoodbye:'Übung beendet. Bitte Seite schließen.',uiRestart:'Neustart',uiReady:'Modell bereit. Sie können beginnen.',uiLoadTip:'Erstes Laden ca. 73 MB. WLAN nutzen und Seite offen halten.',uiDefault:'Standard'},
+  fr:{uiName:'Nom',uiNamePh:'Entrez votre nom',uiNameRequired:"Entrez d'abord votre nom",uiLang:'Langue',uiGroup:'Groupe',uiSession:'Session',uiStart:'Commencer',uiExit:'Quitter',uiExitConfirm:"Quitter l'exercice ?",uiRerecord:'Réenregistrer',uiNext:'Suivant',uiProgress:'{i} sur {n}',uiCongrats:'Félicitations ! Vous avez terminé tous les exercices.',uiEndPractice:'Terminer',uiPickOne:'Travailler une phrase',uiPickSelect:'Choisir une phrase',uiPickGo:'Travailler cette phrase',uiGoodbye:'Exercice terminé. Vous pouvez fermer cette page.',uiRestart:'Recommencer',uiReady:'Modèle prêt. Vous pouvez commencer.',uiLoadTip:'Premier chargement ~73 Mo. Utilisez le WiFi et gardez la page ouverte.',uiDefault:'Par défaut'},
+  es:{uiName:'Nombre',uiNamePh:'Escribe tu nombre',uiNameRequired:'Escribe primero tu nombre',uiLang:'Idioma',uiGroup:'Grupo',uiSession:'Sesión',uiStart:'Empezar',uiExit:'Salir',uiExitConfirm:'¿Salir del ejercicio?',uiRerecord:'Grabar de nuevo',uiNext:'Siguiente',uiProgress:'{i} de {n}',uiCongrats:'¡Felicidades! Has completado todos los ejercicios.',uiEndPractice:'Terminar',uiPickOne:'Practicar una frase',uiPickSelect:'Elige una frase',uiPickGo:'Practicar esta',uiGoodbye:'Ejercicio terminado. Puedes cerrar la página.',uiRestart:'Empezar de nuevo',uiReady:'Modelo listo. Puedes empezar.',uiLoadTip:'Primera carga ~73 MB. Usa WiFi y mantén la página abierta.',uiDefault:'Predeterminado'},
+  ja:{uiName:'お名前',uiNamePh:'お名前を入力してください',uiNameRequired:'先にお名前を入力してください',uiLang:'表示言語',uiGroup:'グループ',uiSession:'回数',uiStart:'練習を始める',uiExit:'退出',uiExitConfirm:'練習を退出しますか？',uiRerecord:'再録音',uiNext:'次へ',uiProgress:'{n}文中 {i}番目',uiCongrats:'おめでとうございます！すべての練習が完了しました。',uiEndPractice:'練習を終える',uiPickOne:'一文だけ練習',uiPickSelect:'文を選ぶ',uiPickGo:'この文を練習',uiGoodbye:'練習が終わりました。ページを閉じてください。',uiRestart:'最初から',uiReady:'モデルの準備ができました。始められます。',uiLoadTip:'初回は約73MBです。WiFiを使い、ページを開いたままにしてください。',uiDefault:'デフォルト'},
+  ko:{uiName:'이름',uiNamePh:'이름을 입력하세요',uiNameRequired:'먼저 이름을 입력하세요',uiLang:'언어',uiGroup:'그룹',uiSession:'회차',uiStart:'연습 시작',uiExit:'나가기',uiExitConfirm:'연습을 나가시겠습니까?',uiRerecord:'다시 녹음',uiNext:'다음',uiProgress:'{n}개 중 {i}번째',uiCongrats:'축하합니다! 모든 연습을 완료했습니다.',uiEndPractice:'연습 종료',uiPickOne:'한 문장 연습',uiPickSelect:'문장 선택',uiPickGo:'이 문장 연습',uiGoodbye:'연습이 끝났습니다. 페이지를 닫아 주세요.',uiRestart:'다시 시작',uiReady:'모델이 준비되었습니다. 시작할 수 있습니다.',uiLoadTip:'첫 로딩 약 73MB. WiFi를 사용하고 페이지를 열어 두세요.',uiDefault:'기본'},
+  ru:{uiName:'Имя',uiNamePh:'Введите ваше имя',uiNameRequired:'Сначала введите имя',uiLang:'Язык',uiGroup:'Группа',uiSession:'Раунд',uiStart:'Начать упражнение',uiExit:'Выход',uiExitConfirm:'Выйти из упражнения?',uiRerecord:'Записать заново',uiNext:'Далее',uiProgress:'{i} из {n}',uiCongrats:'Поздравляем! Вы выполнили все упражнения.',uiEndPractice:'Завершить',uiPickOne:'Поработать с одним предложением',uiPickSelect:'Выберите предложение',uiPickGo:'Повторить это',uiGoodbye:'Упражнение завершено. Закройте страницу.',uiRestart:'Начать заново',uiReady:'Модель готова. Можно начинать.',uiLoadTip:'Первая загрузка ~73 МБ. Используйте Wi-Fi и держите страницу открытой.',uiDefault:'По умолчанию'},
+  th:{uiName:'ชื่อ',uiNamePh:'กรอกชื่อของคุณ',uiNameRequired:'กรอกชื่อก่อน',uiLang:'ภาษา',uiGroup:'กลุ่ม',uiSession:'รอบ',uiStart:'เริ่มฝึก',uiExit:'ออก',uiExitConfirm:'ออกจากการฝึกหรือไม่?',uiRerecord:'บันทึกใหม่',uiNext:'ถัดไป',uiProgress:'{i} จาก {n}',uiCongrats:'ยินดีด้วย! ฝึกครบทุกประโยคแล้ว',uiEndPractice:'จบการฝึก',uiPickOne:'ฝึกประโยคเดียว',uiPickSelect:'เลือกประโยค',uiPickGo:'ฝึกประโยคนี้',uiGoodbye:'จบการฝึกแล้ว กรุณาปิดหน้านี้',uiRestart:'เริ่มใหม่',uiReady:'โมเดลพร้อมแล้ว เริ่มได้',uiLoadTip:'โหลดครั้งแรก ~73MB ใช้ WiFi และเปิดหน้านี้ไว้',uiDefault:'ค่าเริ่มต้น'},
+  id:{uiName:'Nama',uiNamePh:'Masukkan nama Anda',uiNameRequired:'Masukkan nama terlebih dahulu',uiLang:'Bahasa',uiGroup:'Kelompok',uiSession:'Sesi',uiStart:'Mulai latihan',uiExit:'Keluar',uiExitConfirm:'Keluar dari latihan?',uiRerecord:'Rekam ulang',uiNext:'Berikutnya',uiProgress:'{i} dari {n}',uiCongrats:'Selamat! Anda telah menyelesaikan semua latihan.',uiEndPractice:'Selesai',uiPickOne:'Latih satu kalimat',uiPickSelect:'Pilih kalimat',uiPickGo:'Latih kalimat ini',uiGoodbye:'Latihan selesai. Silakan tutup halaman ini.',uiRestart:'Mulai lagi',uiReady:'Model siap. Anda dapat mulai.',uiLoadTip:'Pemuatan pertama ~73MB. Gunakan WiFi dan biarkan halaman terbuka.',uiDefault:'Default'}
+};
+// 双语（中英）个别文案：让“第 1 条 / 共 5 条 · 1 of 5”这类计数读起来顺
+UI.zh_en = {
+  uiProgress:'第 {i} 条 / 共 {n} 条 · {i} of {n}',
+  // 首页/反馈卡片的双语排版：用“·”分隔，避免一行里出现太多斜杠
+  appTitle:'中文发音评分 · Chinese Pronunciation Scoring',
+  sentenceScore:'句子总分 · Overall',
+  toneScore:'声调分（平均） · Tone',
+  initialScore:'声母分（平均） · Initials',
+  finalScore:'韵母分（平均） · Finals',
+  fluency:'流利度 / 完整度 · Fluency / Completeness'
+};
+// 下拉框里每种语言显示自己的名字；新增语言在这里加一行，并在上方 DICT 加同名语言包即可。
+const LANG_NAME = { zh_en:'中英双语 Chinese–English', zh:'中文 Chinese', en:'English', it:'Italiano', de:'Deutsch', ru:'Русский', ja:'日本語', ko:'한국어', fr:'Français', es:'Español', th:'ไทย', id:'Bahasa Indonesia' };
+const LANG_ORDER = ['zh_en','zh','en','it','de','ru','ja','ko','fr','es','th','id'];
+
+// ===== 配置 =====
+const LANG = 'zh_en';   // 默认界面语言：中英双语
+// 分组语料：网址后加 ?g=组名 即加载对应语料；不带参数时用默认语料 targets-zh.json
+const GROUP = (function(){ try { return (new URLSearchParams(location.search).get('g') || '').trim(); } catch(e){ return ''; } })();
+// 练习轮次：网址后加 &n=1（或其他数字/文字），由老师填，显示在页面顶部并写入表格
+const SESSION = (function(){ try { return (new URLSearchParams(location.search).get('n') || '').trim(); } catch(e){ return ''; } })();
+const TARGETS = GROUP ? ('targets-' + encodeURIComponent(GROUP) + '.json') : 'targets-zh.json';
+const MODEL_URL = 'models/model.onnx';
+const BUNDLE_URL = 'models/pronunciada-zh.bin';
+
+const el = (id) => document.getElementById(id);
+
+// ===== 后台自动记录（界面不显示任何 Sheets 设置）=====
+const DEFAULT_SHEETS_URL = 'https://script.google.com/macros/s/AKfycbzsFESTbuj_gAo-UONtw2Fvx1CC4Nyq106XjGwYa0xw0zA0UV3VkwZ6hh3sqWSoS3Xe/exec';
+function configureSheets(){
+  if(window.SheetsBridge) SheetsBridge.configure({ url: DEFAULT_SHEETS_URL, accessCode: '', enabled: true });
+}
+function SheetsBridgeSubmitting(){ return !!(window.SheetsBridge); }
+function currentName(){ return (el('sid').value || '').trim() || 'anonymous'; }
+try {
+  const savedName = localStorage.getItem('pronunciada_sid');
+  if(savedName) el('sid').value = savedName;
+} catch(e){}
+el('sid').addEventListener('change', () => {
+  try { localStorage.setItem('pronunciada_sid', (el('sid').value||'').trim()); } catch(e){}
+});
+
+let lang = 'zh_en', scorer = null, targets = [], chosen = 0, recorder = null;
+let statusKey = 'statusLoading', statusVars = {}, lastResult = null, lastTarget = null;
+let modelReady = false, scoreDone = false;
+
+function fmt(s, vars){ if(vars) for(const k in vars) s = String(s).split('{'+k+'}').join(vars[k]); return s; }
+function t(key, vars){
+  let s = (DICT[lang] && DICT[lang][key]) || DICT.zh[key] || key;
+  return fmt(s, vars);
+}
+// 双语：中文 / 所选外语；中文始终保留
+function b(key, vars){
+  const cn = (UI.zh && UI.zh[key]) || DICT.zh[key] || key;
+  if(lang === 'zh') return fmt(cn, vars);
+  if(lang === 'zh_en'){
+    if(UI.zh_en && UI.zh_en[key]) return fmt(UI.zh_en[key], vars);
+    return fmt(cn, vars) + ' / ' + fmt((UI.en && UI.en[key]) || DICT.en[key] || key, vars);
+  }
+  const fo = (UI[lang] && UI[lang][key]) || (DICT[lang] && DICT[lang][key]) || DICT.en[key] || cn;
+  return fmt(cn, vars) + ' / ' + fmt(fo, vars);
+}
+function setStatus(key, vars){
+  statusKey = key; statusVars = vars || {};
+  const msg = (typeof key === 'string' && key.charAt(0) === '@') ? key.slice(1) : b(key, statusVars);
+  ['status','practiceStatus'].forEach(id => { if(el(id)) el(id).textContent = msg; });
+}
+function setBar(p){
+  const bar = el('bar');
+  if(!bar) return;
+  bar.classList.remove('hidden');
+  bar.firstElementChild.style.width = Math.max(0, Math.min(100, p)) + '%';
+}
+function pct(p){ return (p==null) ? '—' : Math.round(100*p)+'%'; }
+function cls(p){ return (p==null) ? '' : (p < 0.6 ? 'bad' : (p >= 0.85 ? 'good' : '')); }
+
+async function bytes(url){
+  const r = await fetch(url);
+  if(!r.ok) throw new Error('fetch ' + url + ' -> ' + r.status);
+  return new Uint8Array(await r.arrayBuffer());
+}
+// 带下载进度的读取（手机加载 73MB 模型时给学习者反馈）
+async function bytesProgress(url, onProgress){
+  const r = await fetch(url);
+  if(!r.ok) throw new Error('fetch ' + url + ' -> ' + r.status);
+  const total = Number(r.headers.get('content-length') || 0);
+  if(!r.body || !total) return new Uint8Array(await r.arrayBuffer());
+  const reader = r.body.getReader(), chunks = [];
+  let received = 0;
+  while(true){
+    const { done, value } = await reader.read();
+    if(done) break;
+    chunks.push(value); received += value.length;
+    if(onProgress) onProgress(Math.min(99, Math.round(received / total * 100)));
+  }
+  const out = new Uint8Array(received); let pos = 0;
+  for(const c of chunks){ out.set(c, pos); pos += c.length; }
+  return out;
+}
+
+// ===== 分片并行下载：大文件拆成 4MB 小片同时下载，避免单连接被限速 =====
+// 清单在 parts/manifest.json；若不存在（旧部署），自动退回整文件下载。
+const PARTS_BASE = 'parts/';
+const CACHE_NAME = 'pronunciada-cache-v3';
+const WHOLE_URL = { wasm:'pronunciada-wasm-main.wasm', model:MODEL_URL, bundle:BUNDLE_URL };
+const DL = { total: 0, got: 0 };
+const BigPromise = {};
+let manifestPromise = null;
+
+function loadManifest(){
+  if(!manifestPromise){
+    manifestPromise = fetch(PARTS_BASE + 'manifest.json', { cache:'no-store' })
+      .then(r => r.ok ? r.json() : null)
+      .catch(() => null)
+      .then(m => {
+        if(m && m.files){
+          let t = 0;
+          ['wasm','model','bundle'].forEach(k => { if(m.files[k]) t += m.files[k].size || 0; });
+          if(t) DL.total = t;
+        }
+        return m;
+      });
+  }
+  return manifestPromise;
+}
+function dlGot(n){
+  DL.got += n;
+  if(DL.total) setBar(Math.min(99, Math.round(DL.got / DL.total * 100)));
+}
+function cachePart(url, buf){
+  if(!('caches' in window)) return;
+  try {
+    const abs = new URL(url, location.href).href;
+    caches.open(CACHE_NAME).then(cache =>
+      cache.put(new Request(abs), new Response(buf, { headers:{ 'Content-Type':'application/octet-stream' } }))
+    ).catch(() => {});
+  } catch(e){}
+}
+async function fetchParts(entry){
+  const bufs = new Array(entry.parts.length);
+  let next = 0;
+  async function worker(){
+    while(next < entry.parts.length){
+      const idx = next++;
+      const p = entry.parts[idx];
+      const url = PARTS_BASE + p.name;
+      const r = await fetch(url);
+      if(!r.ok) throw new Error('fetch ' + url + ' -> ' + r.status);
+      const ab = await r.arrayBuffer();
+      bufs[idx] = new Uint8Array(ab);
+      dlGot(ab.byteLength);
+      cachePart(url, ab);
+    }
+  }
+  const workers = [];
+  for(let i = 0; i < entry.parts.length; i++) workers.push(worker());
+  await Promise.all(workers);
+  const out = new Uint8Array(entry.size || bufs.reduce((s,b)=>s+b.length, 0));
+  let pos = 0;
+  for(const b of bufs){ out.set(b, pos); pos += b.length; }
+  return out;
+}
+async function downloadBig(kind){
+  const m = await loadManifest();
+  const entry = m && m.files && m.files[kind];
+  if(entry && entry.parts && entry.parts.length){
+    return fetchParts(entry);
+  }
+  // 退回整文件下载（旧部署没有 parts/ 时）
+  const url = WHOLE_URL[kind];
+  const data = await bytesProgress(url, p => { if(!DL.total) setBar(p); });
+  cachePart(url, data.buffer);
+  return data;
+}
+function getBig(kind){
+  if(!BigPromise[kind]){
+    BigPromise[kind] = downloadBig(kind);
+    BigPromise[kind].catch(() => {}); // 错误由调用处 await 接管，这里只防未处理 rejection
+  }
+  return BigPromise[kind];
+}
+
+// 任意浏览器可解码的音频 -> 单声道 16kHz Float32Array
+async function decode(arrayBuffer){
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const audio = await ctx.decodeAudioData(arrayBuffer).finally(() => ctx.close());
+  const off = new OfflineAudioContext(1, Math.ceil(audio.duration*16000), 16000);
+  const src = off.createBufferSource();
+  src.buffer = audio; src.connect(off.destination); src.start();
+  return (await off.startRendering()).getChannelData(0).slice();
+}
+
+// 把评分结果的扁平音素按 target 的 nucleus 标记拆成「声母 / 韵母」。
+// 已实测：评分音素与 target 音素 IPA 逐项一致、顺序一致，因此可直接对齐。
+function breakdown(result, targetObj){
+  const rows = [], tws = (targetObj && targetObj.words) || [];
+  for(let wi=0; wi<result.words.length; wi++){
+    const rw = result.words[wi], tw = tws[wi];
+    if(!tw) continue;
+    const tp = [];
+    for(const s of (tw.syllables||[])) for(const p of (s.phones||[]))
+      tp.push({ ipa:p.ipa, nucleus:!!p.nucleus, ch:s.text||'' });
+    const rp = rw.phones || [];
+    for(let pi=0; pi<Math.min(tp.length, rp.length); pi++){
+      if(tp[pi].ipa !== rp[pi].ipa) continue; // 错位保护：不显示对不上的音素
+      if(typeof rp[pi].prob !== 'number') continue;
+      rows.push({ ch:tp[pi].ch, word:rw.text, ipa:rp[pi].ipa, prob:rp[pi].prob,
+                  type: tp[pi].nucleus ? 'final' : 'initial' });
+    }
+  }
+  const mean = (a) => a.length ? a.reduce((x,y)=>x+y.prob,0)/a.length : null;
+  const ini = rows.filter(r=>r.type==='initial'), fin = rows.filter(r=>r.type==='final');
+  const low = (a) => a.slice().sort((x,y)=>x.prob-y.prob)[0] || null;
+  return { rows, initialAvg:mean(ini), finalAvg:mean(fin), lowInitial:low(ini), lowFinal:low(fin) };
+}
+
+// ===== 结果渲染：5 项概要分 + 声调/声母/韵母评分细则（不显示 raw JSON） =====
+function render(result, targetObj){
+  lastResult = result; lastTarget = targetObj;
+  if(result.error){ setStatus('statusScoreFail', {err:result.error}); return; }
+
+  const syls = [];
+  for(const w of result.words) for(const s of (w.syllables||[])) syls.push(s);
+  const toneProbs = syls.map(s => s.tone_prob).filter(p => typeof p === 'number');
+  const toneAvg = toneProbs.length ? toneProbs.reduce((a,b)=>a+b,0)/toneProbs.length : null;
+  const bd = breakdown(result, targetObj);
+
+  el('r-sentence').textContent = pct(result.prob);
+  el('r-sentence').className = 'val ' + cls(result.prob);
+  el('r-tone').textContent = pct(toneAvg);
+  el('r-tone').className = 'val ' + cls(toneAvg);
+  el('r-initial').textContent = pct(bd.initialAvg);
+  el('r-initial').className = 'val ' + cls(bd.initialAvg);
+  el('r-final').textContent = pct(bd.finalAvg);
+  el('r-final').className = 'val ' + cls(bd.finalAvg);
+  el('r-fluency').textContent = pct(result.scores && result.scores.fluency) + ' / ' + pct(result.completeness);
+
+  // 最低分词
+  const wordsWithProb = result.words.filter(w => typeof w.prob === 'number');
+  wordsWithProb.sort((a,b) => a.prob - b.prob);
+  const lw = wordsWithProb[0];
+  el('r-lowword').innerHTML = lw
+    ? `<b class="${cls(lw.prob)}">${lw.text}</b> — ${pct(lw.prob)}${lw.omitted ? b('omitted') : ''}`
+    : '—';
+
+  // 最低音素偏差
+  const phones = [];
+  for(const w of result.words) for(const p of (w.phones||[])){
+    if(typeof p.prob === 'number') phones.push({...p, word:w.text});
+  }
+  phones.sort((a,b) => a.prob - b.prob);
+  const lp = phones[0];
+  el('r-lowphone').innerHTML = lp
+    ? `${b('phoneLabel')} <b class="bad">${lp.ipa}</b>${b('inWord', {word:lp.word})} — ${pct(lp.prob)}`
+    : '—';
+
+  // 最低声母 / 最低韵母
+  const fmtSeg = (r) => r ? `<b class="${cls(r.prob)}">${r.ipa}</b>${b('inWord', {word:r.ch})} — ${pct(r.prob)}` : '—';
+  el('r-lowinitial').innerHTML = fmtSeg(bd.lowInitial);
+  el('r-lowfinal').innerHTML = fmtSeg(bd.lowFinal);
+
+  // 逐字声调明细（说明文案由 applyLang 统一双语渲染）
+  const tb = document.querySelector('#r-syllables tbody');
+  tb.innerHTML = '';
+  for(const s of syls){
+    const tr = document.createElement('tr');
+    // 声调名拆两行：第一行中文，第二行外语（界面语言为中文时只有一行）
+    const toneLines = n => {
+      if(!n) return null;
+      const cn = (DICT.zh.tone && DICT.zh.tone[n]) || '';
+      if(lang === 'zh') return [cn, ''];
+      const fo = lang === 'zh_en'
+        ? ((DICT.en && DICT.en.tone && DICT.en.tone[n]) || '')
+        : ((DICT[lang] && DICT[lang].tone && DICT[lang].tone[n]) || '');
+      return [cn, fo];
+    };
+    const pill = (n, extra) => {
+      const t = toneLines(n);
+      if(!t) return '—';
+      return `<span class="tone-pill ${extra||''}"><span class="tp-a">${n} ${t[0]}</span>`
+        + (t[1] ? `<span class="tp-b">${t[1]}</span>` : '') + '</span>';
+    };
+    const mismatch = s.tone_expected && s.tone_heard && s.tone_expected !== s.tone_heard;
+    tr.innerHTML = `<td>${s.text||''}</td>`
+      + `<td>${pill(s.tone_expected)}</td>`
+      + `<td>${pill(s.tone_heard, mismatch?'bad':'')}</td>`
+      + `<td class="${cls(s.tone_prob)}">${pct(s.tone_prob)}</td>`;
+    tb.appendChild(tr);
+  }
+
+  // 声母 / 韵母逐项明细
+  const bt = document.querySelector('#r-breakdown tbody');
+  bt.innerHTML = '';
+  for(const r of bd.rows){
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${r.ch||''}</td>`
+      + `<td>${b(r.type==='initial'?'typeInitial':'typeFinal')}</td>`
+      + `<td><b>${r.ipa}</b></td>`
+      + `<td class="${cls(r.prob)}">${pct(r.prob)}</td>`;
+    bt.appendChild(tr);
+  }
+
+  el('result').classList.remove('hidden');
+}
+
+function score(samples){
+  setStatus('statusScoring');
+  el('bar').classList.remove('hidden');
+  setTimeout(() => {
+    try {
+      const t0 = performance.now();
+      const target = targets[chosen].target;
+      // 严格模式：不做任何声调放宽
+      const mode = 0;
+      const relaxedChars = [];
+      const result = scorer.score(samples, 16000, JSON.stringify(target), 0.5);
+      window.__lenientActive = false;
+      const ms = Math.round(performance.now()-t0);
+      el('bar').classList.add('hidden');
+      setStatus('statusScored', {sec:(samples.length/16000).toFixed(1), ms});
+      render(result, target);
+      scoreDone = true;
+      el('record').textContent = b('uiRerecord');
+      el('nextSentence').classList.remove('hidden');
+      // 若已开启 Sheets 记录，自动提交分数（音频不上传）
+      if(window.SheetsBridge && SheetsBridgeSubmitting()){
+        // 后台自动记录：提交前现场同步一次配置
+        SheetsBridge.configure({ url: DEFAULT_SHEETS_URL, accessCode: '', enabled: true });
+        SheetsBridge.submit(result, target, {
+          student_id: currentName(),
+          sentence_id: chosen,
+          ui_language: lang,
+          group_id: GROUP,
+          session_no: SESSION,
+          tone_lenient: mode,
+          relaxed_chars: relaxedChars.join('')
+        }).then(r => {
+          if(r.ok) setStatus('statusScoredSaved', {sec:(samples.length/16000).toFixed(1), ms:ms});
+          else setStatus('statusSheetFail', {err:r.message});
+        });
+      }
+    } catch(e){
+      el('bar').classList.add('hidden');
+      setStatus('statusScoreErr', {err:e});
+    }
+  }, 30);
+}
+
+async function start(){
+  try {
+    setStatus('statusDownload');
+    const [model, bundle, list] = await Promise.all([
+      getBig('model'),
+      getBig('bundle'),
+      fetch(TARGETS).then(r=>r.json())
+    ]);
+    setBar(100);
+    setStatus('statusInit');
+    scorer = createPronunciationScorer(Module, model, bundle);
+    targets = list;
+    for(const [i,x] of targets.entries()){
+      el('sentence').add(new Option(x.text, i));
+      el('pickSentence').add(new Option((i+1) + '. ' + x.text, i));
+    }
+    ['record'].forEach(id => el(id).disabled = false);
+    modelReady = true;
+    el('btnEnter').disabled = false;
+    updateEntryMeta();
+    setStatus('uiReady');
+  } catch(e){
+    const err = (e && e.message) ? e.message : String(e);
+    setStatus('statusLoadFail', {err:err});
+  }
+}
+
+// ===== 双语应用与页面切换 =====
+function updateEntryMeta(){
+  const bits = [];
+  if(GROUP) bits.push(b('uiGroup') + ': ' + GROUP);
+  if(SESSION) bits.push(b('uiSession') + ': ' + SESSION);
+  const txt = bits.length ? bits.join(' · ') : b('uiDefault');
+  el('entryMeta').textContent = txt;
+  el('practiceMeta').textContent = txt;
+}
+function showView(name){
+  ['Entry','Practice','Done','Bye'].forEach(v => el('view'+v).classList.toggle('hidden', v !== name));
+  window.scrollTo(0, 0);
+}
+function updateSentenceNav(){
+  if(!targets.length) return;
+  el('currentSentence').textContent = targets[chosen] ? targets[chosen].text : '';
+  el('sentence').value = chosen;
+  el('sentenceCounter').textContent = b('uiProgress', {i:chosen+1, n:targets.length});
+}
+function resetPractice(){
+  scoreDone = false;
+  el('result').classList.add('hidden');
+  el('nextSentence').classList.add('hidden');
+  el('record').textContent = b('btnRecord');
+  updateSentenceNav();
+}
+function applyLang(){
+  document.title = t('appTitle') + ' · Pronunciada';
+  document.querySelectorAll('[data-i18n],[data-bi]').forEach(n => {
+    const key = n.dataset.i18n || n.dataset.bi;
+    n.textContent = b(key);
+  });
+  document.querySelectorAll('[data-bi-ph]').forEach(n => n.placeholder = b(n.dataset.biPh));
+  el('langSel').value = lang;
+  el('record').textContent = (recorder ? b('btnStop') : (scoreDone ? b('uiRerecord') : b('btnRecord')));
+  el('nextSentence').textContent = b('uiNext');
+  try { localStorage.setItem('pronunciada_lang_v2', lang); } catch(e){}
+  setStatus(statusKey, statusVars);
+  updateEntryMeta();
+  if(targets.length) updateSentenceNav();
+  if(lastResult) render(lastResult, lastTarget);
+}
+for(const code of LANG_ORDER) if(DICT[code]) el('langSel').add(new Option(LANG_NAME[code] || code, code));
+try {
+  const savedLang = localStorage.getItem('pronunciada_lang_v2');
+  if(savedLang && DICT[savedLang]) lang = savedLang;
+} catch(e){}
+el('langSel').value = lang;
+
+// 第一页 → 练习页
+el('btnEnter').onclick = () => {
+  if(!modelReady) return;
+  if(!(el('sid').value || '').trim()){
+    setStatus('@' + b('uiNameRequired'));
+    el('sid').focus();
+    return;
+  }
+  try { localStorage.setItem('pronunciada_sid', (el('sid').value||'').trim()); } catch(e){}
+  configureSheets();
+  chosen = 0;
+  resetPractice();
+  showView('Practice');
+};
+el('langSel').onchange = e => { lang = e.target.value; applyLang(); };
+
+// 第二页：录音 / 下一条 / 退出
+el('record').onclick = async () => {
+  if(recorder){ recorder.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio:{
+      echoCancellation:false, noiseSuppression:false, autoGainControl:false
+    }});
+    const chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = e => chunks.push(e.data);
+    recorder.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      recorder = null;
+      el('record').textContent = b('uiRerecord');
+      const samples = await decode(await new Blob(chunks).arrayBuffer());
+      score(samples);
+    };
+    recorder.start();
+    el('record').textContent = b('btnStop');
+    setStatus('statusRecording');
+  } catch(e){
+    setStatus('statusMicFail', {err:e});
+  }
+};
+el('nextSentence').onclick = () => {
+  if(chosen < targets.length - 1){ chosen++; resetPractice(); }
+  else { showView('Done'); }
+};
+el('btnExitPractice').onclick = () => { if(confirm(b('uiExitConfirm'))) showView('Entry'); };
+
+// 第三页：结束 / 单句练习
+el('btnFinish').onclick = () => showView('Bye');
+el('btnPickMode').onclick = () => el('pickBox').classList.toggle('hidden');
+el('btnPickGo').onclick = () => {
+  chosen = parseInt(el('pickSentence').value, 10) || 0;
+  resetPractice();
+  showView('Practice');
+};
+el('btnRestart').onclick = () => showView('Entry');
+
+if(location.protocol === 'file:'){
+  setStatus('@⚠ 请双击【启动评分演示.bat】打开；直接双击 HTML 无法加载模型和语料。');
+}
+
+applyLang();
+configureSheets();
+
+// ===== 预加载：把大文件缓存到本机，第二次打开起秒开 =====
+if('serviceWorker' in navigator && location.protocol !== 'file:'){
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('sw.js').catch(function(){});
+  });
+}
+
+// Emscripten 运行时
+var Module = {
+  locateFile: (path) => path,
+  // 自定义 WASM 加载：同样走分片并行下载；同时提前启动模型与语言包的下载
+  instantiateWasm: function(imports, successCallback){
+    getBig('model'); getBig('bundle');
+    getBig('wasm').then(bytes => WebAssembly.instantiate(bytes, imports))
+      .then(res => successCallback(res.instance, res.module))
+      .catch(err => setStatus('statusLoadFail', {err:(err && err.message) ? err.message : String(err)}));
+    return {};
+  },
+  onRuntimeInitialized: () => start().catch(e => setStatus('statusLoadFail', {err:e})),
+};
+</script>
+<script src="pronunciada-wasm-main.js"></script>
